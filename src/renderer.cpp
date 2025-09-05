@@ -12,7 +12,9 @@ internal u32 CreateShader(const char* vert_path, const char* frag_path)
 	String8 fragment_shader_source = OS_FileReadAll(temp.Arena, Str8CLit(frag_path));
 
 	u32 vert_shader = glCreateShader(GL_VERTEX_SHADER);
-    glShaderSource(vert_shader, 1, (const char**)&vertex_shader_source.Str, (const GLint*)&vertex_shader_source.Length);
+    glShaderSource(vert_shader, 1,
+				   (const char**)&vertex_shader_source.Str,
+				   (const GLint*)&vertex_shader_source.Length);
     glCompileShader(vert_shader);
 
     // Check for compile errors
@@ -26,7 +28,9 @@ internal u32 CreateShader(const char* vert_path, const char* frag_path)
     }
 
 	u32 frag_shader = glCreateShader(GL_FRAGMENT_SHADER);
-    glShaderSource(frag_shader, 1, (const char**)&fragment_shader_source.Str, (const GLint*)&fragment_shader_source.Length);
+    glShaderSource(frag_shader, 1,
+				   (const char**)&fragment_shader_source.Str,
+				   (const GLint*)&fragment_shader_source.Length);
     glCompileShader(frag_shader);
 
     // Check for compile errors
@@ -36,7 +40,6 @@ internal u32 CreateShader(const char* vert_path, const char* frag_path)
         glGetShaderInfoLog(frag_shader, sizeof(log), NULL, log);
         LogErrorF(0, "Shader compile error (FRAGMENT): %s", log);
         glDeleteShader(frag_shader);
-        // return 0;
     }
 
     result = glCreateProgram();
@@ -54,11 +57,13 @@ internal u32 CreateShader(const char* vert_path, const char* frag_path)
         glDeleteShader(frag_shader);
         glDeleteProgram(result);
         result = 0;
-    }
-
-    // Shaders are linked into program — we can delete them
-    glDeleteShader(vert_shader);
-    glDeleteShader(frag_shader);
+    }	
+	else
+	{
+		// Shaders are linked into program — we can delete them
+		glDeleteShader(vert_shader);
+		glDeleteShader(frag_shader);
+	}
 	
 	return result;
 }

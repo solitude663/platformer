@@ -17,6 +17,10 @@ enum Keys
 	Key_Down,
 	Key_Left,
 	Key_Right,
+
+	Mouse_Left,
+	Mouse_Right,
+	
 	Key_Count,
 };
 
@@ -29,6 +33,7 @@ struct Key
 struct InputState
 {
 	Key Keys[Key_Count];
+	vec2 MousePos;
 };
 
 #define OnKeyDown(input, key) ((input)->Keys[(key)].IsDown && !(input)->Keys[(key)].WasDown)
@@ -69,9 +74,23 @@ internal void HandleEvents(GameState* state)
 				else if(key == SDLK_D) state->Input.Keys[Key_Right].IsDown = is_down;
 				else if(key == SDLK_ESCAPE) state->GameRunning = is_down;
 			}break;
+
+			case(SDL_EVENT_MOUSE_BUTTON_UP):
+			case(SDL_EVENT_MOUSE_BUTTON_DOWN):
+			{
+				u32 button = event.button.button;
+				b32 is_down = event.button.down;
+				if(button == 1) state->Input.Keys[Mouse_Left].IsDown = is_down;
+				else if(button == 3) state->Input.Keys[Mouse_Right].IsDown = is_down;
+			}break;
 		}
+		
 	}
-	
+
+	f32 mouse_x, mouse_y;
+	SDL_GetMouseState(&mouse_x, &mouse_y);
+
+	state->Input.MousePos = {mouse_x, mouse_y};
 }
 
 internal void MainEntry(int argc, char** argv)
@@ -126,34 +145,49 @@ internal void MainEntry(int argc, char** argv)
 	GameState game_state = {0};
 	game_state.GameRunning = true;
     // Main loop
-	
-	Arena* arena = ArenaAllocDefault();
-	u32 shader_program = CreateShader("./data/basic_vert.glsl", "./data/basic_frag.glsl");	
 
+	char dir_name[1024];
+	getcwd(dir_name, sizeof(dir_name));
+	LogInfoF(0, "Working DIR: %s", dir_name);
+	
+	// Arena* arena = ArenaAllocDefault();
+	u32 shader_program = CreateShader("./data/basic_vert.glsl", "./data/basic_frag.glsl");
+	if(shader_program == 0)
+	{
+		LogPanic(0, "Failed to create shader");		
+	}
+	
 	mat4 projection = OrthoProjection(0, window_width, 0, window_height, -1.0f, 1.0f);
 	ImmediateRenderer renderer = {0};	
 	ImmediateInit(&renderer, projection);
 
-#define WORLD_SIZE_X 80
-#define WORLD_SIZE_Y 30
+#define WORLD_SIZE_X 15
+#define WORLD_SIZE_Y 9
 	
 	u8 world_map[WORLD_SIZE_Y][WORLD_SIZE_X] = {
-		{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 ,1, 1, 1, 1},
-		{1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 ,0, 0, 0, 1},
-		{1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 ,0, 0, 0, 1},
-		{1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 ,0, 0, 0, 1},
-		{1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 ,0, 0, 0, 1},
-		{1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 ,0, 0, 0, 1},
-		{1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 ,0, 0, 0, 1},
-		{1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 ,0, 0, 0, 1},
-		{1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 ,0, 0, 0, 1},
-		{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 ,1, 1, 1, 1},
+		{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1},
+		{1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+		{1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+		{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+		{0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0},
+		{0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0},
+		{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1},
+		{1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1},
+		{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1},
 	};
 	
-	f32 block_size = 50.0f;
+	f32 block_size = window_width / WORLD_SIZE_X;
 	vec2 player_pos = {0};
 	
 	u64 last_frame_time = SDL_GetTicks();
+
+#define MAX_WORLD_SIZE 1024
+	vec2 world[MAX_WORLD_SIZE];
+	u32 current_world_size = 0;
+
+	// f32 block_size = 100.0f;
+	String8 sprite_path = "../data/sprites/kenney_pico-8-platformer/Transparent/Tiles";
+		
     while (game_state.GameRunning)
 	{		
 		HandleEvents(&game_state);
@@ -165,32 +199,41 @@ internal void MainEntry(int argc, char** argv)
 		
 		ImmediateBegin(&renderer);
 
-		Quad block = {
-			.x = 0, .y = 0,
-			.Width = block_size, .Height = block_size
-		};
+		vec3 world_coord = ScreenSpaceToWorldSpace(projection, window_width, window_height,
+												   game_state.Input.MousePos);
 		
-		for(u32 y = 0; y < WORLD_SIZE_Y; y++)
+		vec2 mouse_in_world_pos = ScreenSpaceToWorldSpace(projection, window_width,
+														  window_height,
+														  game_state.Input.MousePos).v2;
+		
+		vec2 block_pos_in_grid = {
+			roundf(mouse_in_world_pos.x / block_size) * block_size,
+			roundf(mouse_in_world_pos.y / block_size) * block_size
+		};
+
+		block_pos_in_grid = block_pos_in_grid - vec2{block_size * 0.5f, block_size * 0.5f};
+		
+		if(OnKeyDown(&game_state.Input, Mouse_Left))
 		{
-			f32 y_pos = y * block_size;
-			block.y = y_pos;
-			for(u32 x = 0;  x < WORLD_SIZE_X; x++)
+			if(current_world_size < MAX_WORLD_SIZE)
 			{
-				f32 x_pos = x * block_size;
-				block.x = x_pos;
-				if(world_map[y][x] == 0)
-				{					
-					ImmediateQuad(&renderer, block, Color_Gray);
-				}
-				else
-				{
-					ImmediateQuad(&renderer, block, Color_Cyan);					
-				}
+				world[current_world_size++] = block_pos_in_grid;
 			}
 		}
-
-		// ImmediateQuad(&renderer, (Quad){.x = 10, .y = 10, .Width = 100, .Height = 100}, Color_Blue);
 		
+		for(u32 i = 0; i < current_world_size; i++)
+		{
+			vec2 coord = world[i];
+			ImmediateQuad(&renderer, {coord.x, coord.y, block_size, block_size}, Color_Cyan);
+		}
+
+		Quad q = {
+			.x = block_pos_in_grid.x ,
+			.y = block_pos_in_grid.y,
+			.Width = block_size, .Height = block_size
+		};
+		ImmediateQuad(&renderer, q, Color_Blue);
+
 		ImmediateEnd(&renderer);
 		
         // Swap buffers
