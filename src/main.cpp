@@ -5,9 +5,12 @@
 #include <base_inc.h>
 #include <base_inc.cpp>
 
-
 #include "base_math.h"
 #include "base_math.cpp"
+
+#define STB_IMAGE_IMPLEMENTATION
+#include "./stb_image.h"
+
 
 #include "renderer.cpp"
 
@@ -161,20 +164,10 @@ internal void MainEntry(int argc, char** argv)
 	ImmediateRenderer renderer = {0};	
 	ImmediateInit(&renderer, projection);
 
-#define WORLD_SIZE_X 15
-#define WORLD_SIZE_Y 9
+#define WORLD_SIZE_X 50
+#define WORLD_SIZE_Y 20
 	
-	u8 world_map[WORLD_SIZE_Y][WORLD_SIZE_X] = {
-		{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1},
-		{1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-		{1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-		{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-		{0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0},
-		{0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0},
-		{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1},
-		{1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1},
-		{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1},
-	};
+	u8 world_map[WORLD_SIZE_Y][WORLD_SIZE_X] = {0};
 	
 	f32 block_size = window_width / WORLD_SIZE_X;
 	vec2 player_pos = {0};
@@ -186,8 +179,11 @@ internal void MainEntry(int argc, char** argv)
 	u32 current_world_size = 0;
 
 	// f32 block_size = 100.0f;
-	String8 sprite_path = "../data/sprites/kenney_pico-8-platformer/Transparent/Tiles";
-		
+	String8 sprite_path = "./data/sprites/kenney_pico-8-platformer/Transparent/Tiles";
+
+	vec3 color1 = Color_Green;
+	vec3 color2 = Color_Blue;
+	
     while (game_state.GameRunning)
 	{		
 		HandleEvents(&game_state);
@@ -198,37 +194,50 @@ internal void MainEntry(int argc, char** argv)
 		f32 delta_time = (current_frame_time - last_frame_time) / 1000.0f;
 		
 		ImmediateBegin(&renderer);
-
-		vec3 world_coord = ScreenSpaceToWorldSpace(projection, window_width, window_height,
-												   game_state.Input.MousePos);
+		
 		
 		vec2 mouse_in_world_pos = ScreenSpaceToWorldSpace(projection, window_width,
 														  window_height,
 														  game_state.Input.MousePos).v2;
-		
-		vec2 block_pos_in_grid = {
-			roundf(mouse_in_world_pos.x / block_size) * block_size,
-			roundf(mouse_in_world_pos.y / block_size) * block_size
-		};
 
-		block_pos_in_grid = block_pos_in_grid - vec2{block_size * 0.5f, block_size * 0.5f};
+		f32 block_x = FloorTo(mouse_in_world_pos.x, block_size);
+		f32 block_y = FloorTo(mouse_in_world_pos.y, block_size);
+		vec2 block_pos_in_grid = {block_x, block_y};
+		
+		// block_pos_in_grid = block_pos_in_grid - vec2{block_size * 0.5f, block_size * 0.5f};
 		
 		if(OnKeyDown(&game_state.Input, Mouse_Left))
-		{
-			if(current_world_size < MAX_WORLD_SIZE)
-			{
-				world[current_world_size++] = block_pos_in_grid;
-			}
+		{			
+			i32 world_x = (i32)(FloorTo(mouse_in_world_pos.x, block_size) / block_size);
+			i32 world_y = (i32)(FloorTo(mouse_in_world_pos.y, block_size) / block_size);
+			world_map[world_y][world_x] = 1;
 		}
-		
+
+#if 0
 		for(u32 i = 0; i < current_world_size; i++)
 		{
 			vec2 coord = world[i];
 			ImmediateQuad(&renderer, {coord.x, coord.y, block_size, block_size}, Color_Cyan);
 		}
-
+#else
+		for(u32 y = 0; y < WORLD_SIZE_Y; y++)
+		{
+			for(u32 x = 0; x < WORLD_SIZE_X; x++)
+			{
+				if(world_map[y][x])
+				{
+					Quad q = {
+						x * block_size, y * block_size,
+						block_size, block_size
+					};
+					ImmediateQuad(&renderer, q, Color_Cyan);				
+				}
+			}
+		}
+#endif
+		
 		Quad q = {
-			.x = block_pos_in_grid.x ,
+			.x = block_pos_in_grid.x,
 			.y = block_pos_in_grid.y,
 			.Width = block_size, .Height = block_size
 		};
