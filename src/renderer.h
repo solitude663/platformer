@@ -32,10 +32,14 @@ struct ImmediateVertex
 {
 	vec2 Position;
 	vec3 Color;
+	vec2 UV;
+	i32 TextureIndex;
 };
+
 
 #define MAX_TRIANGLES 1024
 #define MAX_VERTS MAX_TRIANGLES * 3
+#define MAX_TEXTURES 16
 
 struct ImmediateRenderer
 {
@@ -45,6 +49,9 @@ struct ImmediateRenderer
 	ImmediateVertex Verts[MAX_VERTS];
 	u32 TriangleCount;
 
+	u32 Textures[MAX_TEXTURES];
+	u32 TextureCount;
+	
 	mat4 Projection;
 };
 

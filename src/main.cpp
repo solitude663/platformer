@@ -43,10 +43,19 @@ struct InputState
 #define OnKeyUp(input, key) (!(input)->Keys[(key)].IsDown && (input)->Keys[(key)].WasDown)
 #define OnKey(input, key) ((input)->Keys[(key)].IsDown)
 
+#define WORLD_SIZE_X 50
+#define WORLD_SIZE_Y 20	
+
+struct WorldState
+{
+	u8 Cells[WORLD_SIZE_Y][WORLD_SIZE_X];
+};
+
 struct GameState
 {
 	b32 GameRunning;
 	InputState Input;
+	WorldState World;
 };
 
 internal void HandleEvents(GameState* state)
@@ -94,6 +103,63 @@ internal void HandleEvents(GameState* state)
 	SDL_GetMouseState(&mouse_x, &mouse_y);
 
 	state->Input.MousePos = {mouse_x, mouse_y};
+}
+
+struct Texture
+{
+	String8 Path;
+	u32 Id;
+	u32 Width, Height;
+	u8* Data;	
+};
+
+internal Texture LoadTexture(const char* texture_path)
+{
+	Texture result = {0};
+    i32 img_width, img_height, n_channels;
+    u8* data = stbi_load(texture_path, &img_width, &img_height, &n_channels, 3);
+	
+	if(data)
+	{
+		u32 tex_id;
+		glGenTextures(1, &tex_id);
+		glBindTexture(GL_TEXTURE_2D, tex_id);
+
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);	
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, img_width, img_height, 0, GL_RGB,
+					 GL_UNSIGNED_BYTE, data);
+		glGenerateMipmap(GL_TEXTURE_2D);
+
+		result.Id = tex_id;
+		// result.Path = Str8Copy(arena, texture_path);
+		result.Width = img_width;
+		result.Height = img_height;
+		result.Data = data;
+	}
+	else
+	{
+		LogPanicF(0, "Failed to load texture %s", texture_path);
+	}
+	
+	return result;
+}
+
+internal void SetWorldCell(WorldState* world, u32 x, u32 y, u8 state)
+{
+	if(x >= WORLD_SIZE_X && y >= WORLD_SIZE_Y) return;
+	world->Cells[y][x] = state;
+}
+
+internal u8 GetWorldCell(WorldState* world, u32 x, u32 y)
+{
+	u32 result = 0;
+	if(x < WORLD_SIZE_X && y < WORLD_SIZE_Y)
+		result = world->Cells[y][x];
+	return result;
 }
 
 internal void MainEntry(int argc, char** argv)
@@ -145,45 +211,26 @@ internal void MainEntry(int argc, char** argv)
     LogInfoF(0, "Renderer: %s", glGetString(GL_RENDERER));
     LogInfoF(0, "Version:  %s", glGetString(GL_VERSION));
 
-	GameState game_state = {0};
-	game_state.GameRunning = true;
-    // Main loop
-
-	char dir_name[1024];
-	getcwd(dir_name, sizeof(dir_name));
-	LogInfoF(0, "Working DIR: %s", dir_name);
-	
-	// Arena* arena = ArenaAllocDefault();
-	u32 shader_program = CreateShader("./data/basic_vert.glsl", "./data/basic_frag.glsl");
-	if(shader_program == 0)
-	{
-		LogPanic(0, "Failed to create shader");		
-	}
-	
+		
 	mat4 projection = OrthoProjection(0, window_width, 0, window_height, -1.0f, 1.0f);
 	ImmediateRenderer renderer = {0};	
 	ImmediateInit(&renderer, projection);
-
-#define WORLD_SIZE_X 50
-#define WORLD_SIZE_Y 20
-	
-	u8 world_map[WORLD_SIZE_Y][WORLD_SIZE_X] = {0};
 	
 	f32 block_size = window_width / WORLD_SIZE_X;
 	vec2 player_pos = {0};
+
+	Texture wall_texture = LoadTexture("./data/wall.jpg");
+	vec2 uvs[4] = {
+		{0.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, 0.0f}, {0.0, 0.0}
+	};
 	
+	GameState game_state = {0};
+	game_state.GameRunning = true;
+
+	WorldState* world = &game_state.World;
+	InputState* input = &game_state.Input;
+
 	u64 last_frame_time = SDL_GetTicks();
-
-#define MAX_WORLD_SIZE 1024
-	vec2 world[MAX_WORLD_SIZE];
-	u32 current_world_size = 0;
-
-	// f32 block_size = 100.0f;
-	String8 sprite_path = "./data/sprites/kenney_pico-8-platformer/Transparent/Tiles";
-
-	vec3 color1 = Color_Green;
-	vec3 color2 = Color_Blue;
-	
     while (game_state.GameRunning)
 	{		
 		HandleEvents(&game_state);
@@ -200,17 +247,16 @@ internal void MainEntry(int argc, char** argv)
 														  window_height,
 														  game_state.Input.MousePos).v2;
 
-		f32 block_x = FloorTo(mouse_in_world_pos.x, block_size);
-		f32 block_y = FloorTo(mouse_in_world_pos.y, block_size);
-		vec2 block_pos_in_grid = {block_x, block_y};
+		vec2 block_pos_in_grid = {
+			FloorTo(mouse_in_world_pos.x, block_size),
+			FloorTo(mouse_in_world_pos.y, block_size)
+		};
 		
-		// block_pos_in_grid = block_pos_in_grid - vec2{block_size * 0.5f, block_size * 0.5f};
-		
-		if(OnKeyDown(&game_state.Input, Mouse_Left))
+		if(OnKeyDown(input, Mouse_Left))
 		{			
-			i32 world_x = (i32)(FloorTo(mouse_in_world_pos.x, block_size) / block_size);
-			i32 world_y = (i32)(FloorTo(mouse_in_world_pos.y, block_size) / block_size);
-			world_map[world_y][world_x] = 1;
+			i32 world_x = (i32)(block_pos_in_grid.x / block_size);
+			i32 world_y = (i32)(block_pos_in_grid.y / block_size);
+			SetWorldCell(world, world_x, world_y, 1);
 		}
 
 #if 0
@@ -224,7 +270,7 @@ internal void MainEntry(int argc, char** argv)
 		{
 			for(u32 x = 0; x < WORLD_SIZE_X; x++)
 			{
-				if(world_map[y][x])
+				if(GetWorldCell(world, x, y))
 				{
 					Quad q = {
 						x * block_size, y * block_size,
@@ -241,7 +287,10 @@ internal void MainEntry(int argc, char** argv)
 			.y = block_pos_in_grid.y,
 			.Width = block_size, .Height = block_size
 		};
-		ImmediateQuad(&renderer, q, Color_Blue);
+		// ImmediateQuad(&renderer, q, Color_Blue);
+		ImmediateTexturedQuad(&renderer, q, wall_texture.Id,
+							  vec2{0.0f, 1.0f}, vec2{1.0f, 1.0f},
+							  vec2{1.0f, 0.0f}, vec2{0.0f, 0.0f});
 
 		ImmediateEnd(&renderer);
 		
