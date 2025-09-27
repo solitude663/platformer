@@ -48,7 +48,7 @@ struct InputState
 
 struct WorldState
 {
-	u8 Cells[WORLD_SIZE_Y][WORLD_SIZE_X];
+	i8 Cells[WORLD_SIZE_Y][WORLD_SIZE_X];
 };
 
 struct GameState
@@ -148,15 +148,22 @@ internal Texture LoadTexture(const char* texture_path)
 	return result;
 }
 
-internal void SetWorldCell(WorldState* world, u32 x, u32 y, u8 state)
+enum BlockType
+{
+	Block_Top,
+	Block_Left,
+	Block_Right,
+};
+
+internal void SetWorldCell(WorldState* world, u32 x, u32 y, i8 state)
 {
 	if(x >= WORLD_SIZE_X && y >= WORLD_SIZE_Y) return;
 	world->Cells[y][x] = state;
 }
 
-internal u8 GetWorldCell(WorldState* world, u32 x, u32 y)
+internal i8 GetWorldCell(WorldState* world, u32 x, u32 y)
 {
-	u32 result = 0;
+	i8 result = -1;
 	if(x < WORLD_SIZE_X && y < WORLD_SIZE_Y)
 		result = world->Cells[y][x];
 	return result;
@@ -220,6 +227,10 @@ internal void MainEntry(int argc, char** argv)
 	vec2 player_pos = {0};
 
 	Texture wall_texture = LoadTexture("./data/wall.jpg");
+	Texture block_up = LoadTexture("./data/block_up.png");
+	Texture block_left = LoadTexture("./data/block_left.png");
+	Texture block_right = LoadTexture("./data/block_right.png");
+	
 	vec2 uvs[4] = {
 		{0.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, 0.0f}, {0.0, 0.0}
 	};
@@ -256,6 +267,7 @@ internal void MainEntry(int argc, char** argv)
 		{			
 			i32 world_x = (i32)(block_pos_in_grid.x / block_size);
 			i32 world_y = (i32)(block_pos_in_grid.y / block_size);
+			
 			SetWorldCell(world, world_x, world_y, 1);
 		}
 
@@ -270,13 +282,15 @@ internal void MainEntry(int argc, char** argv)
 		{
 			for(u32 x = 0; x < WORLD_SIZE_X; x++)
 			{
-				if(GetWorldCell(world, x, y))
+				i32 tex = GetWorldCell(world, x, y);
+				if(tex)
 				{
 					Quad q = {
 						x * block_size, y * block_size,
 						block_size, block_size
 					};
 					ImmediateQuad(&renderer, q, Color_Cyan);				
+					// ImmediateTexturedQuad(&renderer, q, tex, uvs[0], uvs[1], uvs[2], uvs[3]);				
 				}
 			}
 		}
